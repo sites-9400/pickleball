@@ -2165,6 +2165,8 @@ function parseNames(raw) {
   return raw.split('\n').map(line=>{
     let l=line.replace(/[\u200B-\u200D\uFEFF\u2060\u00A0]/g,' ').trim();
     l=l.replace(/^\d+\.[\u2060\u200B\u00A0\s]*/,'').trim();
+    // Reclub guest tag: "Jude (Jude+1)", "Jude (+1)", "Jude +1" -> "Jude"
+    l=l.replace(/\s*\([^()]*\+\s*\d+\s*\)\s*$/,'').replace(/\s*\+\s*\d+\s*$/,'').trim();
     return l;
   }).filter(l=>{
     if(!l||l.length<2) return false;
