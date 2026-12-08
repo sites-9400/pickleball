@@ -20,6 +20,7 @@ export const SESSION_KEYS = [
   'globalRound', 'playerIdCounter', 'courtIdCounter', 'mqIdCounter',
   'sessionStartTime', 'sessionName', 'name', 'ladder', 'tournament',
   'sessionEnded', 'sessionEndTime', 'sessionPausedMs', 'upNextAlways', 'hybrid', 'recapGroup', 'recapPhotoFrame', 'checkinOpen', 'status',
+  'rankBy', 'recapStart', 'recapEnd', 'liveHidden', 'maxGames', 'maxGamesScope',
 ];
 
 export function buildRules() {
@@ -32,6 +33,13 @@ export function buildRules() {
   // Group / event name on the recap: a short string.
   // Hybrid matchmaking switch (Men's / Women's / Mixed courts).
   perKey.hybrid['.validate'] = "!newData.exists() || newData.isBoolean()";
+  // Organizer settings (Jude, Dec 2026): Rank by metric, edited recap times, End live view, max games.
+  perKey.rankBy['.validate'] = "!newData.exists() || (newData.isString() && newData.val().matches(/^(wins|points|winpct|ptpct)$/))";
+  perKey.recapStart['.validate'] = "!newData.exists() || newData.isNumber()";
+  perKey.recapEnd['.validate'] = "!newData.exists() || newData.isNumber()";
+  perKey.liveHidden['.validate'] = "!newData.exists() || newData.isBoolean()";
+  perKey.maxGames['.validate'] = "!newData.exists() || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 50)";
+  perKey.maxGamesScope['.validate'] = "!newData.exists() || (newData.isString() && newData.val().matches(/^(all|group)$/))";
   perKey.recapGroup['.validate'] = "!newData.exists() || (newData.isString() && newData.val().length <= 60)";
   // Photo framing: zoom (1 = fills the header) and the photo point kept at the centre.
   const num = (lo, hi) => ({ '.validate': `newData.isNumber() && newData.val() >= ${lo} && newData.val() <= ${hi}` });

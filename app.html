@@ -568,6 +568,9 @@ input:focus, textarea:focus { border-color: var(--army); }
 .hyb-split{background:none;border:1px solid var(--line);border-radius:8px;padding:4px 10px;font:inherit;font-size:0.76rem;color:var(--ink);cursor:pointer;}
 .hyb-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-weight:700;}
 .hyb-step{display:flex;align-items:center;gap:12px;}
+.mg-scope{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}
+.mg-scope button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:6px 10px;font:inherit;font-size:0.76rem;cursor:pointer;}
+.mg-scope button.on{background:var(--army);border-color:var(--army);color:#fff;}
 .hyb-step button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);font-size:1.1rem;font-weight:800;cursor:pointer;}
 .hyb-step span{min-width:18px;text-align:center;font-size:1.05rem;}
 .hyb-total{text-align:right;font-size:0.78rem;color:var(--muted);margin:8px 0;}
@@ -994,6 +997,18 @@ input:focus, textarea:focus { border-color: var(--army); }
   letter-spacing: 0.03em;
 }
 .rank-1 .rank-num { color: #B8900D; }
+.rank-off td { color: var(--muted); }
+.nopod-tag { font-size: 0.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-left: 6px; white-space: nowrap; }
+.rank-admin { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; background: var(--surface2); }
+.rank-admin .ra-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.82rem; font-weight: 700; }
+.rank-admin .ra-row + .ra-sub + .ra-row { margin-top: 10px; }
+.rank-admin .ra-lbl { font-weight: 800; }
+.rank-admin .ra-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.rank-admin .rb-pill { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 0.76rem; cursor: pointer; }
+.rank-admin .rb-pill.active { background: var(--army); border-color: var(--army); color: #fff; }
+.rank-admin .ra-sub { font-size: 0.72rem; font-weight: 500; color: var(--muted); margin-top: 6px; }
+.rank-admin .hyb-switch { display:flex;align-items:center;gap:8px;cursor:pointer;background:none;border:none;font:inherit;color:var(--ink);padding:0; }
+.podium-chip { color: var(--muted) !important; }
 .rank-2 .rank-num { color: #7A8070; }
 .rank-3 .rank-num { color: #8B6040; }
 .player-tag { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
@@ -1255,6 +1270,9 @@ input:focus, textarea:focus { border-color: var(--army); }
 .recap-group-ctl{flex-basis:100%;display:flex;flex-direction:column;gap:4px;font-size:0.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;}
 .recap-group-row{display:flex;gap:8px;}
 .recap-group-row .btn{flex-shrink:0;padding:9px 16px;}
+.recap-time-row{flex-wrap:wrap;align-items:center;}
+.recap-time-row input{flex:0 1 130px;}
+.recap-time-row .rt-dash{text-transform:none;letter-spacing:0;font-size:0.85rem;}
 .recap-group-ctl input{flex:1;min-width:0;font-size:0.95rem;text-transform:none;letter-spacing:0;padding:9px 11px;border:1.5px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);}
 .recap-adjust{max-width:680px;margin:0 auto 12px;background:var(--surface2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}
 .recap-adjust .adj-hint{font-size:0.8rem;font-weight:700;color:var(--muted);}
@@ -1499,6 +1517,7 @@ input:focus, textarea:focus { border-color: var(--army); }
           <li><strong>Sorting:</strong> choose a metric with the pills below. Players tied on that metric are ranked by Score Diff.</li>
         </ul>
       </div>
+      <div class="rank-admin hidden" id="rankAdmin"></div>
       <div class="sort-pills hidden" id="rankGenderPills"></div>
       <div class="sort-pills">
         <button class="sort-pill active" onclick="setSort('points')">By Points</button>
@@ -1568,6 +1587,17 @@ input:focus, textarea:focus { border-color: var(--army); }
     <div id="hybridBody"></div>
     <button class="btn btn-primary btn-full" id="hybridGo" style="margin-top:8px" onclick="confirmHybridSplit()">Start hybrid</button>
     <button class="btn btn-outline btn-full" style="margin-top:8px" onclick="closeHybridModal()">Cancel</button>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="maxGamesOverlay" onclick="closeMaxGamesModal(event)">
+  <div class="modal">
+    <div class="modal-title">Max games</div>
+    <div class="modal-sub">Players under the max go first, so late arrivals can catch up.</div>
+    <div id="maxGamesBody"></div>
+    <button class="btn btn-primary btn-full" style="margin-top:8px" onclick="confirmMaxGames()">Save</button>
+    <button class="btn btn-outline btn-full" id="maxGamesOff" style="margin-top:8px" onclick="turnOffMaxGames()">Turn off</button>
+    <button class="btn btn-outline btn-full" style="margin-top:8px" onclick="closeMaxGamesModal()">Cancel</button>
   </div>
 </div>
 
@@ -1703,6 +1733,14 @@ let recapPhoto = null;
 let recapGroup = null;
 let recapPhotoFrame = null;  // {z,x,y} photo zoom + focal point (null = centred, fills header)
 let _frameTouched = false;   // write the key (incl. null to clear) once framing was used     // group / event name on the recap (null = use the session name)     // event photo (JPEG data URL) behind the recap header; written on its own   // organizer switch: show Up Next below 3 courts (null = never set)   // time spent ended before a Continue; excluded from every duration
+// Organizer settings from Jude's Dec 2026 list (null = never set; key not written until set):
+let rankBy = null;          // 'wins'|'points'|'winpct'|'ptpct': decides the medals (podium, recap, live top 6)
+let recapStart = null;      // edited recap start / end (ms); null = from the games
+let recapEnd = null;
+let liveHidden = null;      // true = "End live view": players' page hides the rankings until the recap
+let maxGames = null;        // >0 = max games on: players under it go first in the queue
+let maxGamesScope = null;   // 'group' = count within Men / Women on hybrid nights; else everyone together
+const _touched = new Set(); // optional keys set this session (write them even when cleared to null)
 let checkinOpen = true;
 let cohosts = {};          // uid -> {name, addedAt} (raw Firebase map, owner-managed)
 let cohostOpen = false;
@@ -1774,6 +1812,12 @@ function saveState() {
     ...(hybrid !== null ? { hybrid } : {}),
     ...(recapGroup !== null ? { recapGroup } : {}),
     ...((recapPhotoFrame !== null || _frameTouched) ? { recapPhotoFrame } : {}),
+    ...((rankBy !== null || _touched.has('rankBy')) ? { rankBy } : {}),
+    ...((recapStart !== null || _touched.has('recapStart')) ? { recapStart } : {}),
+    ...((recapEnd !== null || _touched.has('recapEnd')) ? { recapEnd } : {}),
+    ...((liveHidden !== null || _touched.has('liveHidden')) ? { liveHidden } : {}),
+    ...((maxGames !== null || _touched.has('maxGames')) ? { maxGames } : {}),
+    ...((maxGamesScope !== null || _touched.has('maxGamesScope')) ? { maxGamesScope } : {}),
     checkinOpen: checkinOpen,
     status: sessionEnded ? 'ended' : 'active'
   };
@@ -1881,6 +1925,13 @@ window._fbApplyRemote = function(s) {
   recapPhotoFrame   = (s.recapPhotoFrame && typeof s.recapPhotoFrame.z === 'number') ? { z: s.recapPhotoFrame.z, x: +s.recapPhotoFrame.x, y: +s.recapPhotoFrame.y } : null;
   upNextAlways      = (s.upNextAlways === undefined || s.upNextAlways === null) ? null : !!s.upNextAlways;
   hybrid            = (s.hybrid === undefined || s.hybrid === null) ? null : !!s.hybrid;
+  rankBy            = (typeof s.rankBy === 'string') ? s.rankBy : null;
+  recapStart        = (typeof s.recapStart === 'number') ? s.recapStart : null;
+  recapEnd          = (typeof s.recapEnd === 'number') ? s.recapEnd : null;
+  liveHidden        = (typeof s.liveHidden === 'boolean') ? s.liveHidden : null;
+  maxGames          = (typeof s.maxGames === 'number' && s.maxGames > 0) ? s.maxGames : null;
+  maxGamesScope     = (typeof s.maxGamesScope === 'string') ? s.maxGamesScope : null;
+  if (!_rankSortTouched) rankSort = rankMetric();   // the table opens on the organizer's metric
   const _hadCheckinOpen = (s.checkinOpen !== undefined);
   checkinOpen       = (s.checkinOpen !== false); // default open; only an explicit false closes it
 
@@ -1955,6 +2006,7 @@ window._fbHandleNull = function() {
   players=[]; courts=[]; courtDefs=[]; matchQueue=[]; gameHistory=[];
   globalRound=0; playerIdCounter=0; courtIdCounter=0; mqIdCounter=0; queueOrder=[];
   sessionStartTime=null; sessionName=''; sessionEnded=false; sessionEndTime=null; sessionPausedMs=0; upNextAlways=null; recapPhoto=null; recapGroup=null; recapPhotoFrame=null; _frameTouched=false;
+  rankBy=null; recapStart=null; recapEnd=null; liveHidden=null; maxGames=null; maxGamesScope=null; _touched.clear();
   clearInterval(sessionTimerInterval); sessionTimerInterval=null;
   clearInterval(courtTimerInterval); courtTimerInterval=null;
   const bar = document.getElementById('sessionBar');
@@ -1981,7 +2033,7 @@ function applySessionUI() {
   document.getElementById('sessionStartCard').style.display = 'none';
   const bar = document.getElementById('sessionBar');
   bar.classList.remove('hidden');
-  const dateStr = new Date(sessionStartTime).toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric'});
+  const dateStr = new Date(sessionStartTime).toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric',timeZone:'Asia/Manila'});
   document.getElementById('sessionInfo').textContent = `${sessionName} · ${dateStr} · ${modeLabel()}`;
   const hdr = document.getElementById('headerSessionName');
   if (hdr) hdr.textContent = sessionName || 'Open Play';
@@ -2052,7 +2104,10 @@ function updateSessionClock() {
   // after play stopped at 8:54 PM used to read 10+ hours). Running: the live clock.
   // Guarded: a browser can pair this page with a cached older recap.js during an update.
   const play = sessionEnded && typeof window.PDRecap?.playTime === 'function' ? window.PDRecap.playTime(gameHistory) : null;
-  const elapsed = play ? play.ms : (sessionEnded ? sessionEndTime : Date.now()) - sessionStartTime - sessionPausedMs;
+  let elapsed = play ? play.ms : (sessionEnded ? sessionEndTime : Date.now()) - sessionStartTime - sessionPausedMs;
+  // Edited recap start/end (Recap tab) win once the session has ended.
+  if (sessionEnded && (recapStart !== null || recapEnd !== null) && typeof window.PDRecap?.sessionSpan === 'function')
+    elapsed = window.RK().sessionSpan({ gameHistory, sessionStartTime, sessionEndTime, sessionPausedMs, recapStart, recapEnd }, Date.now()).ms;
   document.getElementById('sessionClock').textContent = formatDuration(elapsed);
   // Queue wait badges count minutes, so refresh the queue once a minute while live.
   const mn=Math.floor(Date.now()/60000);
@@ -2239,7 +2294,7 @@ function logPresence(p, present, ts){
   if(present && last!=='in') p.events.push({t:'in', ts:ts||Date.now()});
   else if(!present && last==='in') p.events.push({t:'out', ts:ts||Date.now()});
 }
-function fmtTime(ts){ try{ return new Date(ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); }catch(e){ return ''; } }
+function fmtTime(ts){ try{ return new Date(ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit', timeZone:'Asia/Manila'}); }catch(e){ return ''; } }
 let expandedAttend=new Set();   // player ids whose in/out timeline is expanded
 function toggleAttend(id){ if(expandedAttend.has(id)) expandedAttend.delete(id); else expandedAttend.add(id); renderPlayers(); }
 window.toggleAttend=toggleAttend;
@@ -2498,8 +2553,10 @@ function renderPlayers() {
         <div class="pn-top"><span class="player-name">${esc(p.name)}</span><button class="name-edit-btn" onclick="editPlayerName(${p.id})" title="Edit name">✎</button></div>
         ${checkinChip(p)}
         ${lockChip(p.id)}
+        ${podiumChip(p)}
       </div>
       <div class="status-dot ${p.present?'present':''}"></div>
+      ${podiumRowBtn(p)}
       ${lockRowBtn(p.id)}
       ${hybridOn()?`<button class="gender-badge ${p.gender||'none'}" onclick="setGender(${p.id})" title="Tap to change: Men / Women">${p.gender==='m'?'M':p.gender==='f'?'F':'?'}</button>`:''}
       <button class="skill-badge ${p.skill||'intermediate'}" onclick="setSkill(${p.id})" title="Tap to change skill">${({beginner:'Beg',intermediate:'Int',advanced:'Adv'})[p.skill||'intermediate']}</button>
@@ -2792,12 +2849,13 @@ function chooseMatchInGroup(g){
   const ids=new Set(courtDefs.filter(d=>courtGroup(d)===g).map(d=>d.id));
   const saved={players, courts, courtDefs};
   let m;
+  _mgEveryone=presentPlayers();   // max games counted across all groups unless scoped per group
   try{
     players=players.filter(p=>fitsGroup(p,g));
     courtDefs=courtDefs.filter(d=>ids.has(d.id));
     courts=courts.filter(c=>ids.has(c.id));
     m=chooseMatchPlayers(pool);
-  } finally { players=saved.players; courts=saved.courts; courtDefs=saved.courtDefs; }
+  } finally { players=saved.players; courts=saved.courts; courtDefs=saved.courtDefs; _mgEveryone=null; }
   if(m && lenders.length){
     const taken=new Set([...m.team1,...m.team2]);
     lenders.forEach(q=>['team1','team2'].forEach(tk=>{ q[tk]=q[tk].map(id=>taken.has(id)?null:id); }));
@@ -2847,9 +2905,12 @@ function renderHybridBar(){
   const el=document.getElementById('hybridBar'); if(!el) return;
   const canEdit=(_access==='owner'||_access==='cohost') && !sessionEnded;
   if(!oneUpNextMode() || !canEdit || !courtDefs.length){ el.innerHTML=''; return; }
-  const on=hybridOn();
+  const on=hybridOn(), mg=maxGamesOn();
   el.innerHTML=`<button class="hyb-switch${on?' on':''}" onclick="toggleHybrid()" aria-pressed="${on}"><span class="hyb-track"></span>Hybrid matchmaking</button>`+
-    (on?`<button class="hyb-split" onclick="openHybridModal()">Split: ${hybridSplitText(currentHybridSplit())} ›</button>`:'');
+    (on?`<button class="hyb-split" onclick="openHybridModal()">Split: ${hybridSplitText(currentHybridSplit())} ›</button>`:'')+
+    `<button class="hyb-switch${mg?' on':''}" onclick="toggleMaxGames()" aria-pressed="${mg}"><span class="hyb-track"></span>Max games</button>`+
+    (mg?`<button class="hyb-split" onclick="openMaxGamesModal()">${maxGamesStatus()} ›</button>`:'')+
+    (liveHidden===true?`<button class="hyb-split" onclick="switchTab('rankings')">Rankings hidden from players ›</button>`:'');
 }
 function toggleHybrid(){
   if(endedGuard()) return;
@@ -2948,6 +3009,79 @@ window.toggleUpNext=toggleUpNext;
 // the waiting group sit one more game, choosing the freshest mix. Returns:
 // false = hold (don't reserve yet), [players] = the mixed group to draw from,
 // null = not the forced case (normal matchmaking, untouched).
+// ===== MAX GAMES (organizer, Jude Dec 2026) =====
+// While on, players under the max are picked first so late arrivals catch up. Players may
+// go past the max; it only decides who goes first. Not enough under-max players for a
+// match: the open spots go to at-max players with the fewest games. Counts checked-in
+// players only (on hold / left don't hold the queue). Once every one of them has reached
+// the max, picking is back to normal. Locked partners stay together if either is under.
+// The mode's own picker (Numbering / Balanced / By wait time) still makes the match.
+let _mgEveryone=null;  // set by chooseMatchInGroup: all present players (scope 'all' on hybrid nights)
+function maxGamesOn(){ return typeof maxGames==='number' && maxGames>0 && oneUpNextMode(); }
+function maxGamesWho(){ return (maxGamesScope==='group' && hybridOn()) ? presentPlayers() : (_mgEveryone || presentPlayers()); }
+function maxGamesActive(){ return maxGamesOn() && maxGamesWho().some(p=>(p.gamesPlayed||0)<maxGames); }
+function maxGamesPool(pool, need){
+  if(!maxGamesActive()) return pool;
+  const inPool=new Set(pool.map(p=>p.id));
+  const under=new Set(pool.filter(p=>(p.gamesPlayed||0)<maxGames).map(p=>p.id));
+  lockedPairsList().forEach(([a,b])=>{ if(under.has(a)||under.has(b)){ if(inPool.has(a)) under.add(a); if(inPool.has(b)) under.add(b); } });
+  const U=pool.filter(p=>under.has(p.id));
+  if(U.length>=need) return U;
+  // top up with at-max players, fewest games first (wait order breaks ties: sort is stable)
+  const fill=pool.filter(p=>!under.has(p.id)).sort((a,b)=>(a.gamesPlayed||0)-(b.gamesPlayed||0));
+  const pick=new Set([...U, ...fill.slice(0, need-U.length)].map(p=>p.id));
+  return pool.filter(p=>pick.has(p.id)); // keep wait order
+}
+function maxGamesStatus(){
+  const here=presentPlayers(), under=here.filter(p=>(p.gamesPlayed||0)<maxGames).length;
+  return under ? `Max ${maxGames} · ${under} still under` : `Max ${maxGames} · all reached it, normal queue`;
+}
+let _mgDraft=null;
+function openMaxGamesModal(){
+  if(endedGuard()) return;
+  let last=7; try{ last=+localStorage.getItem('pd_maxGames')||7; }catch(e){}
+  _mgDraft={ n: maxGamesOn()?maxGames:last, scope: maxGamesScope==='group'?'group':'all' };
+  renderMaxGamesModal();
+  document.getElementById('maxGamesOverlay').classList.remove('hidden');
+}
+function renderMaxGamesModal(){
+  const d=_mgDraft; if(!d) return;
+  const here=presentPlayers(), under=here.filter(p=>(p.gamesPlayed||0)<d.n).length;
+  document.getElementById('maxGamesBody').innerHTML=
+    `<div class="hyb-row">Max games per player<div class="hyb-step"><button onclick="stepMaxGames(-1)" aria-label="Lower">−</button><span>${d.n}</span><button onclick="stepMaxGames(1)" aria-label="Higher">+</button></div></div>`+
+    (hybridOn()?`<div class="hyb-row">Count<div class="mg-scope"><button class="${d.scope==='all'?'on':''}" onclick="setMaxGamesDraftScope('all')">Everyone together</button><button class="${d.scope==='group'?'on':''}" onclick="setMaxGamesDraftScope('group')">Men / Women separately</button></div></div>`:'')+
+    `<div class="hyb-note">${under} of ${here.length} players here are under ${d.n}. They go first in the queue. When everyone reaches ${d.n}, the queue goes back to normal. Only you can see this.</div>`;
+  document.getElementById('maxGamesOff').style.display=maxGamesOn()?'':'none';
+}
+function stepMaxGames(dl){ if(!_mgDraft) return; _mgDraft.n=Math.min(50,Math.max(1,_mgDraft.n+dl)); renderMaxGamesModal(); }
+function setMaxGamesDraftScope(sc){ if(!_mgDraft) return; _mgDraft.scope=sc; renderMaxGamesModal(); }
+function setMaxGames(n, scope){
+  if(!(_access==='owner'||_access==='cohost')) return;
+  maxGames = n>0 ? n : null; _touched.add('maxGames');
+  if(scope){ maxGamesScope=scope; _touched.add('maxGamesScope'); }
+  if(maxGames){ try{ localStorage.setItem('pd_maxGames', String(maxGames)); }catch(e){} }
+  rebuildMatchQueue(); renderHybridBar(); renderCourts(); renderQueue(); saveState();
+}
+function confirmMaxGames(){
+  if(!_mgDraft) return;
+  const d=_mgDraft, was=maxGamesOn();
+  closeMaxGamesModal();
+  setMaxGames(d.n, d.scope);
+  showToast(was?`Max games set to ${d.n}.`:`Max games on: ${d.n}.`);
+}
+function turnOffMaxGames(){ closeMaxGamesModal(); setMaxGames(0); showToast('Max games off. Normal queue.'); }
+function toggleMaxGames(){
+  if(endedGuard()) return;
+  if(maxGamesOn()){ setMaxGames(0); showToast('Max games off. Normal queue.'); return; }
+  openMaxGamesModal();
+}
+function closeMaxGamesModal(e){
+  if(e&&e.target!==document.getElementById('maxGamesOverlay')) return;
+  document.getElementById('maxGamesOverlay').classList.add('hidden');
+  _mgDraft=null;
+}
+window.openMaxGamesModal=openMaxGamesModal; window.stepMaxGames=stepMaxGames; window.setMaxGamesDraftScope=setMaxGamesDraftScope;
+window.confirmMaxGames=confirmMaxGames; window.turnOffMaxGames=turnOffMaxGames; window.toggleMaxGames=toggleMaxGames; window.closeMaxGamesModal=closeMaxGamesModal;
 function lastGameIdx(id){ return gameHistory.findIndex(g=>(g.team1Ids||[]).includes(id)||(g.team2Ids||[]).includes(id)); }
 const wholeGroup=ps=>isWholeLastGroup(ps.map(p=>p.id), gameHistory); // see common.js
 // groupCost(ids) = how many times each pair in ids has already shared a court, summed.
@@ -3076,6 +3210,7 @@ function chooseMatchPlayers(poolArg){
   if(pool.length<need) return null;
   const style=mm(), ts=teamSize();
   if(style==='random' || style==='balanced' || style==='waittime'){
+    pool=maxGamesPool(pool, need);   // organizer's max games: under-max players first
     const mix=forcedGroupMix(pool, need);
     if(mix===false) return null;
     if(mix) pool=mix;
@@ -3148,7 +3283,9 @@ function rebuildMatchQueue() {
   if(hyb) matchQueue=matchQueue.filter((m,i,a)=>inUse.includes(m.group) && a.findIndex(x=>x.group===m.group)===i);
   const fits=(id,m)=>!hyb||fitsGroup(getPlayer(id),m.group);
   const slotLost=(id,m)=>!presentIds.has(id)||onCourtIds.has(id)||!fits(id,m);
-  const spare=getFreeWaiting().map(p=>p.id);
+  const spare=(maxGamesActive()
+    ? getFreeWaiting().map((p,i)=>({p,i})).sort((a,b)=>((a.p.gamesPlayed||0)>=maxGames)-((b.p.gamesPlayed||0)>=maxGames)||a.i-b.i).map(x=>x.p)
+    : getFreeWaiting()).map(p=>p.id);
   matchQueue.forEach(m=>{
     ['team1','team2'].forEach(tk=>{
       m[tk]=(m[tk]||[]).map(id=>{
@@ -4400,13 +4537,79 @@ function toggleRankInfo() {
   const nowHidden=p.classList.toggle('hidden');
   if(b) b.setAttribute('aria-expanded', String(!nowHidden));
 }
-function setSort(key) {
-  rankSort=key;
+let _rankSortTouched=false;   // this device picked a table sort; until then it follows Rank by
+function syncSortPills(){
   const pills=document.querySelectorAll('.sort-pill:not(.gpill)');
   pills.forEach(p=>p.classList.remove('active'));
-  ['points','wins','winpct','ptpct'].forEach((k,i)=>{if(k===key)pills[i]?.classList.add('active');});
+  ['points','wins','winpct','ptpct'].forEach((k,i)=>{if(k===rankSort)pills[i]?.classList.add('active');});
+}
+function setSort(key) {
+  rankSort=key; _rankSortTouched=true;
+  syncSortPills();
   renderRankings();
 }
+// Ranking / time helpers live in recap.js (shared with view.html). A browser can pair this
+// page with a cached older recap.js during an update; then fall back to the old behaviour
+// (wins, no podium exclusions, game times) instead of crashing the page.
+const _RK_FALLBACK={
+  normMetric:()=>'wins', podiumEligible:()=>true, isLockedIn:()=>false,
+  rankList:(l)=>(l||[]).slice().sort((a,b)=>(b.wins-a.wins)||((b.points-b.pointsAgainst)-(a.points-a.pointsAgainst))),
+  medalMap:(r)=>{ const o={}; (r||[]).slice(0,3).forEach((p,i)=>{ o[p.id]=i; }); return o; },
+  metricText:(p)=>''+(p.wins||0),
+  sessionSpan:(st)=>({ start:st.sessionStartTime||null, end:st.sessionEndTime||null, ms:0, edited:false }),
+  phHHMM:()=>'', phTimeOn:()=>null,
+};
+function RK(){ return (window.PDRecap && typeof window.PDRecap.rankList==='function') ? window.PDRecap : _RK_FALLBACK; }
+// ---- Organizer: Rank by (decides the medals) + End live view ----
+function rankMetric(){ return RK().normMetric(rankBy); }
+function canOrganize(){ return _access==='owner'||_access==='cohost'; }
+const RANK_BY=[['wins','Wins'],['points','Points'],['winpct','Win %'],['ptpct','Point %']];
+function renderRankAdmin(){
+  const el=document.getElementById('rankAdmin'); if(!el) return;
+  if(!canOrganize()){ el.innerHTML=''; el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const m=rankMetric(), hid=liveHidden===true;
+  el.innerHTML=`<div class="ra-row"><span class="ra-lbl">Rank by</span><div class="ra-pills">${RANK_BY.map(([k,t])=>`<button class="rb-pill${m===k?' active':''}" onclick="setRankBy('${k}')">${t}</button>`).join('')}</div></div>`+
+    `<div class="ra-sub">Decides the medals on the podium, the recap and the live top 6. Ties go to point difference.</div>`+
+    (sessionEnded?'':`<div class="ra-row"><button class="hyb-switch${hid?' on':''}" onclick="toggleLiveHidden()" aria-pressed="${hid}"><span class="hyb-track"></span>End live view</button></div>`+
+    `<div class="ra-sub">${hid?'Players can’t see the rankings now. They see them in the recap when you end the session.':'Hides the rankings from players until the recap. Courts and queue stay visible.'}</div>`);
+}
+function setRankBy(k){
+  if(!canOrganize()) return;
+  rankBy=RK().normMetric(k); _touched.add('rankBy');
+  if(!_rankSortTouched) rankSort=rankBy;
+  syncSortPills(); renderRankAdmin(); renderRankings(); renderStandingsStrip(); saveState();
+  if(document.getElementById('tab-recap')?.classList.contains('active')) renderRecapCard();
+}
+function toggleLiveHidden(){
+  if(!canOrganize()) return;
+  liveHidden=!(liveHidden===true); _touched.add('liveHidden');
+  renderRankAdmin(); renderHybridBar(); saveState();
+  showToast(liveHidden?'Rankings hidden from players.':'Rankings visible to players again.');
+}
+window.setRankBy=setRankBy; window.toggleLiveHidden=toggleLiveHidden;
+// ---- Podium eligibility (per player) ----
+// p.podium: false = off, true = on, unset = default (off for locked-in partners).
+function podiumOk(p){ return RK().podiumEligible(p, players); }
+function togglePodium(id){
+  const p=getPlayer(id); if(!p||!canOrganize()) return;
+  const locked=RK().isLockedIn(p, players), on=podiumOk(p);
+  // back to the default when that's what the tap asks for, so the key stays absent
+  if(on){ if(locked) delete p.podium; else p.podium=false; }
+  else { if(locked) p.podium=true; else delete p.podium; }
+  renderPlayers(); renderRankings(); renderStandingsStrip(); saveState();
+  showToast(podiumOk(p)?`${p.name} can win a medal.`:`${p.name} won't be on the podium.`);
+}
+window.togglePodium=togglePodium;
+function podiumChip(p){
+  if(podiumOk(p)) return '';
+  const why=RK().isLockedIn(p, players)&&p.podium!==false?' (locked-in)':'';
+  return `<button class="lock-chip podium-chip" onclick="togglePodium(${p.id})" title="Not on the podium. Tap to put back">No podium${why} <span class="lock-x">✕</span></button>`;
+}
+function podiumRowBtn(p){
+  return podiumOk(p)?`<button class="lock-btn" onclick="togglePodium(${p.id})" title="No podium: keep this player off the Top 3">${medalIco(15)}</button>`:'';
+}
+function medalIco(px){ const s=px||13; return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="15" r="6"></circle><path d="M8.5 10.5 5 3h4l3 6M15.5 10.5 19 3h-4l-3 6"></path></svg>`; }
 // Hybrid nights: All / Men / Women leaderboards. A view filter on this device only
 // (not synced); the stats themselves are unchanged, mixed games count for everyone.
 let rankGender='all';
@@ -4427,27 +4630,27 @@ function renderRankGenderPills(){
     +(rankGender!=='all'&&untagged?`<span class="rank-untagged">${untagged} not tagged</span>`:'');
 }
 function renderRankings() {
+  renderRankAdmin();
   if (mm()==='roundrobin' && tournament && tournament.started) {
     renderTournamentStandings('rankTable');
     return;
   }
   const el=document.getElementById('rankTable');
+  syncSortPills();
   renderRankGenderPills();
   const base=rankRows(rankGender);
   if(!base.length){el.innerHTML=rankGender!=='all'&&hybridOn()&&players.some(p=>p.gamesPlayed>0)
     ?`<div class="empty-state"><div class="icon">🏆</div>No ${rankGender==='m'?'men':'women'} have played yet.</div>`
     :'<div class="empty-state"><div class="icon">🏆</div>Rankings appear after games are submitted.</div>';return;}
   const withStats=base.map(p=>{const tot=p.points+p.pointsAgainst;return{...p,winPct:p.gamesPlayed>0?Math.round(p.wins/p.gamesPlayed*100):0,ptPct:tot>0?Math.round(p.points/tot*100):0,scoreDiff:p.points-p.pointsAgainst};});
-  const sorted=[...withStats].sort((a,b)=>{
-    if(rankSort==='wins') return b.wins!==a.wins?b.wins-a.wins:b.scoreDiff-a.scoreDiff;
-    if(rankSort==='points') return b.points!==a.points?b.points-a.points:b.scoreDiff-a.scoreDiff;
-    if(rankSort==='winpct') return b.winPct!==a.winPct?b.winPct-a.winPct:b.scoreDiff-a.scoreDiff;
-    if(rankSort==='ptpct') return b.ptPct!==a.ptPct?b.ptPct-a.ptPct:b.scoreDiff-a.scoreDiff;
-    return 0;
-  });
+  // Table order follows this device's sort; medals always follow the organizer's Rank by
+  // (first three podium-eligible players). Everyone keeps their real place.
+  const sorted=RK().rankList(withStats, rankSort);
+  const medals=RK().medalMap(RK().rankList(withStats, rankMetric()), players);
+  const MED=['🥇','🥈','🥉'];
   const col2=rankSort==='wins'?'Wins':rankSort==='points'?'Points':rankSort==='winpct'?'Win%':'Pt%';
   const col2Val=p=>rankSort==='wins'?p.wins:rankSort==='points'?p.points:rankSort==='winpct'?`${p.winPct}%`:`${p.ptPct}%`;
-  el.innerHTML=`<table class="rank-table"><thead><tr><th>#</th><th>Player</th><th class="sorted">${col2}</th><th>GP</th><th>Score Diff</th></tr></thead><tbody>${sorted.map((p,i)=>{const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':'';const diff=p.scoreDiff;const dc=diff>0?'pos':diff<0?'neg':'zero';const ds=diff>0?`+${diff}`:diff===0?'±0':`${diff}`;return`<tr class="rank-${i+1}"><td><span class="rank-num">${medal||i+1}</span></td><td><span class="player-tag"><span class="mini-avatar" style="background:${avatarColor(p.name)}">${initials(p.name)}</span>${esc(p.name)}</span></td><td><strong>${col2Val(p)}</strong></td><td style="color:var(--muted)">${p.gamesPlayed}</td><td><span class="score-diff ${dc}">${ds}</span></td></tr>`;}).join('')}</tbody></table>`;
+  el.innerHTML=`<table class="rank-table"><thead><tr><th>#</th><th>Player</th><th class="sorted">${col2}</th><th>GP</th><th>Score Diff</th></tr></thead><tbody>${sorted.map((p,i)=>{const mi=medals.hasOwnProperty(p.id)?medals[p.id]:-1;const medal=mi>=0?MED[mi]:'';const off=!podiumOk(p)?' <span class="nopod-tag">no podium</span>':'';const diff=p.scoreDiff;const dc=diff>0?'pos':diff<0?'neg':'zero';const ds=diff>0?`+${diff}`:diff===0?'±0':`${diff}`;return`<tr class="${mi>=0?`rank-${mi+1}`:''}${off?' rank-off':''}"><td><span class="rank-num">${medal||i+1}</span></td><td><span class="player-tag"><span class="mini-avatar" style="background:${avatarColor(p.name)}">${initials(p.name)}</span>${esc(p.name)}${off}</span></td><td><strong>${col2Val(p)}</strong></td><td style="color:var(--muted)">${p.gamesPlayed}</td><td><span class="score-diff ${dc}">${ds}</span></td></tr>`;}).join('')}</tbody></table>`;
 }
 function renderStandingsStrip(){
   const card=document.getElementById('liveStandingsCard');
@@ -4455,12 +4658,14 @@ function renderStandingsStrip(){
   if(!card||!el) return;
   const base=players.filter(p=>p.gamesPlayed>0);
   if(!base.length){ card.style.display='none'; return; }
-  const sorted=base.map(p=>({name:p.name,wins:p.wins,scoreDiff:p.points-p.pointsAgainst}))
-    .sort((a,b)=> b.wins!==a.wins ? b.wins-a.wins : b.scoreDiff-a.scoreDiff).slice(0,6);
+  // Organizer's Rank by; medal holders are highlighted, the rest show their real place.
+  const m=rankMetric(), ranked=RK().rankList(base, m), medals=RK().medalMap(ranked, players);
+  const unit=m==='wins'?'W':m==='points'?' pts':'';
   card.style.display='';
-  el.innerHTML='<div class="ls-strip">'+sorted.map((p,i)=>{
-    const d=p.scoreDiff, ds=d>0?`+${d}`:d===0?'±0':`${d}`, cls=i===0?'g1':(i<3?'g2':'');
-    return `<div class="ls-chip"><span class="ls-rank ${cls}">${i+1}</span><div class="ls-info"><div class="ls-nm">${esc(p.name)}</div><div class="ls-stat">${p.wins}W · ${ds}</div></div></div>`;
+  el.innerHTML='<div class="ls-strip">'+ranked.slice(0,6).map((p,i)=>{
+    const d=p.points-p.pointsAgainst, ds=d>0?`+${d}`:d===0?'±0':`${d}`;
+    const mi=medals.hasOwnProperty(p.id)?medals[p.id]:-1, cls=mi===0?'g1':(mi>0?'g2':'');
+    return `<div class="ls-chip"><span class="ls-rank ${cls}">${i+1}</span><div class="ls-info"><div class="ls-nm">${esc(p.name)}</div><div class="ls-stat">${RK().metricText(p,m)}${unit} · ${ds}</div></div></div>`;
   }).join('')+'</div>';
 }
 function applyGameStats(t1p,t2p,s1,s2,sign){
@@ -4635,7 +4840,15 @@ function renderRecapPhotoCtl(){
   const nameRow=`<div class="recap-group-ctl"><span>Group / event name</span><div class="recap-group-row">`+
     `<input id="recapGroupInput" maxlength="60" value="${esc(val)}" enterkeyhint="done" oninput="previewRecapGroup(this.value)" onkeydown="if(event.key==='Enter'){setRecapGroup(this.value);this.blur()}">`+
     `<button class="btn btn-primary" onclick="setRecapGroup(document.getElementById('recapGroupInput').value)">Save</button></div></div>`;
-  el.innerHTML = nameRow + (recapPhoto
+  // Start / end shown on the recap, in Philippine time; the hours played follow them.
+  const sp=RK().sessionSpan({ gameHistory, sessionStartTime, sessionEndTime, sessionPausedMs, recapStart, recapEnd }, Date.now());
+  const timeRow=sp.start?`<div class="recap-group-ctl"><span>Start and end time (Philippine time)</span><div class="recap-group-row recap-time-row">`+
+    `<input type="time" id="recapStartInput" value="${RK().phHHMM(sp.start)}"><span class="rt-dash">to</span>`+
+    `<input type="time" id="recapEndInput" value="${RK().phHHMM(sp.end||sp.start)}">`+
+    `<button class="btn btn-primary" onclick="saveRecapTimes()">Save</button>`+
+    (sp.edited?`<button class="btn btn-outline" onclick="resetRecapTimes()">Use game times</button>`:'')+
+    `</div></div>`:'';
+  el.innerHTML = nameRow + timeRow + (recapPhoto
     ? `<button class="btn btn-outline" onclick="startPhotoAdjust()">✂️ Adjust photo</button><button class="btn btn-outline" onclick="document.getElementById('recapPhotoInput').click()">📷 Change photo</button><button class="btn btn-outline" onclick="removeRecapPhoto()">Remove photo</button>`
     : `<button class="btn btn-outline" onclick="document.getElementById('recapPhotoInput').click()">📷 Add event photo</button>`);
 }
@@ -4655,6 +4868,27 @@ function setRecapGroup(v, quiet){
   saveState(); renderRecapCard();
   if(!quiet) showToast('Event name saved.');
 }
+// Edited times are Manila clock times on the session's Manila day; an end before the
+// start means it ran past midnight.
+function saveRecapTimes(){
+  if(!canEditRecapPhoto()) return;
+  const sp=RK().sessionSpan({ gameHistory, sessionStartTime, sessionEndTime, sessionPausedMs }, Date.now());
+  const ref=sp.start||sessionStartTime;
+  const a=RK().phTimeOn(ref, document.getElementById('recapStartInput')?.value);
+  let b=RK().phTimeOn(ref, document.getElementById('recapEndInput')?.value);
+  if(a===null||b===null){ showToast('Enter both times.'); return; }
+  if(b<=a) b+=24*3600000;
+  recapStart=a; recapEnd=b; _touched.add('recapStart'); _touched.add('recapEnd');
+  saveState(); renderRecapTab(); updateSessionClock();
+  showToast('Recap times saved.');
+}
+function resetRecapTimes(){
+  if(!canEditRecapPhoto()) return;
+  recapStart=null; recapEnd=null; _touched.add('recapStart'); _touched.add('recapEnd');
+  saveState(); renderRecapTab(); updateSessionClock();
+  showToast('Using the game times.');
+}
+window.saveRecapTimes=saveRecapTimes; window.resetRecapTimes=resetRecapTimes;
 window.previewRecapGroup=previewRecapGroup;
 window.setRecapGroup=setRecapGroup;
 // Shrink on the phone until it fits the cap: quality first, then size.
@@ -4758,7 +4992,7 @@ function renderRecapCard() {
   if (!el || !window.PDRecap) return;
   PDRecap.render(el,
     { players, gameHistory, courtDefs, sessionName, sessionStartTime, sessionEndTime, sessionPausedMs, recapPhoto, recapGroup, recapPhotoFrame,
-      hybrid: hybridOn(), mode: { matchmaking: mm() } },
+      rankBy, recapStart, recapEnd, hybrid: hybridOn(), mode: { matchmaking: mm() } },
     { viewUrl: window._getViewLink ? window._getViewLink() : '' });
 }
 

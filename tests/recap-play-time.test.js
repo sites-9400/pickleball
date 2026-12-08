@@ -8,7 +8,7 @@ import '../recap.js';
 
 const { buildRecapData, render } = globalThis.PDRecap;
 const MIN = 60000, H = 60 * MIN;
-const T0 = new Date(2026, 7, 8, 10, 34).getTime();           // Sat Aug 8, 10:34 AM
+const T0 = Date.UTC(2026, 7, 8, 2, 34);                      // Sat Aug 8, 10:34 AM Manila (recap is always PH time)
 const P = [{ id: 1, name: 'RR', gamesPlayed: 1, wins: 1, losses: 0, points: 11, pointsAgainst: 2 }];
 const g = (s, e) => ({ startedAt: s, endedAt: e });
 

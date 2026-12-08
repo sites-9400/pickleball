@@ -111,6 +111,8 @@ header{background:#758983;color:#fff;padding:10px 20px;display:flex;align-items:
 .rank-1 .rank-medal{color:#B8900D;}
 .rank-2 .rank-medal{color:#7A8070;}
 .rank-3 .rank-medal{color:#8B6040;}
+.rank-off td{color:var(--muted);}
+.nopod-tag{font-size:0.6rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-left:6px;white-space:nowrap;}
 .player-tag-view{display:inline-flex;align-items:center;gap:7px;font-weight:700;}
 .mini-av{width:24px;height:24px;border-radius:50%;color:white;font-size:0.62rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
 .score-diff-v{font-weight:700;font-size:0.85rem;}
@@ -288,7 +290,7 @@ function renderAll(s) {
   if (s.sessionStartTime) {
     const d = new Date(s.sessionStartTime);
     document.getElementById('viewSessionDate').textContent =
-      d.toLocaleDateString('en-PH',{weekday:'long',month:'long',day:'numeric'}) + ' · Live';
+      d.toLocaleDateString('en-PH',{weekday:'long',month:'long',day:'numeric',timeZone:'Asia/Manila'}) + ' · Live';
     clearInterval(clockInterval);
     clockInterval = setInterval(() => {
       const el = document.getElementById('viewClock');
@@ -297,11 +299,18 @@ function renderAll(s) {
     document.getElementById('viewClock').textContent = fmt(Date.now() - s.sessionStartTime - (s.sessionPausedMs || 0));
   }
   ensureLayout();
+  // "End live view": the organizer hid the rankings until the recap. Courts, queue and
+  // match history stay. (The recap, after the session ends, always shows them.)
+  const hid = s.liveHidden === true;
+  const lw = document.getElementById('vLeaderWrap'), lh = document.getElementById('vRankHidden');
+  if (lw) lw.style.display = hid ? 'none' : '';
+  if (lh) lh.style.display = hid ? '' : 'none';
+  if (!_sortTouched) syncViewSort(s);
   renderCourts(s);
   renderQueue(s);
-  renderRankings(s);
+  if (!hid) renderRankings(s); else { const vr = document.getElementById('vRankings'); if (vr) vr.innerHTML = ''; }
   renderHistory(s);
-  renderViewStandings(s);
+  if (!hid) renderViewStandings(s); else { const vs = document.getElementById('vStandings'); if (vs) vs.innerHTML = ''; }
   clearInterval(timerInterval);
   timerInterval = setInterval(() => tickTimers(s), 1000);
 }
@@ -345,11 +354,14 @@ function showEndedState(s) {
   const dot = document.getElementById('liveDot');
   if (dot) { dot.className = 'live-dot offline'; dot.title = 'Session Ended'; }
   const d = s.sessionStartTime ? new Date(s.sessionStartTime) : null;
-  const dateStr = d ? d.toLocaleDateString('en-PH',{weekday:'long',month:'long',day:'numeric'}) : '';
+  const dateStr = d ? d.toLocaleDateString('en-PH',{weekday:'long',month:'long',day:'numeric',timeZone:'Asia/Manila'}) : '';
   document.getElementById('viewSessionDate').textContent = dateStr + ' · Ended';
   // Actual play time, the same figure as the recap and the organizer's header.
   // Guarded: a browser can pair this page with a cached older recap.js during an update.
-  const play = typeof window.PDRecap?.playTime === 'function' ? window.PDRecap.playTime(s.gameHistory) : null;
+  let play = typeof window.PDRecap?.playTime === 'function' ? window.PDRecap.playTime(s.gameHistory) : null;
+  // Organizer-edited recap start/end win (same figure as the recap).
+  if ((typeof s.recapStart === 'number' || typeof s.recapEnd === 'number') && typeof window.PDRecap?.sessionSpan === 'function')
+    play = window.PDRecap.sessionSpan(s, Date.now());
   const finalTime = play ? fmt(play.ms)
     : (s.sessionStartTime && s.sessionEndTime) ? fmt(s.sessionEndTime - s.sessionStartTime - (s.sessionPausedMs || 0)) : '--:--:--';
   document.getElementById('viewClock').textContent = finalTime;
@@ -382,6 +394,7 @@ function showEndedState(s) {
     <input type="text" id="historySearch" class="history-search" placeholder="🔍 Search by player name…" oninput="searchHistory()" autocomplete="off">
     <div class="card-v" id="vHistory"></div>`;
   if (window.PDRecap) PDRecap.render(document.getElementById('viewRecap'), s, { viewUrl: window.location.href });
+  if (!_sortTouched) syncViewSort(s);
   renderRankings(s);
   renderHistory(s);
   renderViewStandings(s);
@@ -431,6 +444,8 @@ function ensureLayout() {
     <div class="court-grid" id="vCourts"></div>
     <div class="section-header">⏳ Queue</div>
     <div class="card-v queue-view-list" id="vQueue"></div>
+    <div id="vRankHidden" class="card-v empty-v" style="display:none">🏆<br>Rankings are hidden until the recap.</div>
+    <div id="vLeaderWrap">
     <div class="section-header">🏆 Leaderboard</div>
     <div class="card-v">
       <button class="rank-info-btn-v" onclick="toggleRankInfoV()">ⓘ How it's scored</button>
@@ -454,6 +469,7 @@ function ensureLayout() {
       <div id="vRankings"></div>
     </div>
     <div id="vStandings"></div>
+    </div>
     <div class="section-header">📋 Match History</div>
     <input type="text" id="historySearch" class="history-search" placeholder="🔍 Search by player name…" oninput="searchHistory()" autocomplete="off">
     <div class="card-v" id="vHistory"></div>`;
@@ -611,7 +627,15 @@ function renderQueue(s) {
   el.innerHTML=html;
 }
 
+let _sortTouched=false;   // this phone picked a sort; until then it follows the organizer's Rank by
+function viewMetric(s){ return window.PDRecap?.normMetric ? PDRecap.normMetric(s && s.rankBy) : 'wins'; }
+function syncViewSort(s){
+  rankSort=viewMetric(s);
+  document.querySelectorAll('.sort-pill-v:not(.gpill)').forEach(p=>p.classList.remove('active'));
+  ['wins','points','winpct','ptpct'].forEach((k,i)=>{if(k===rankSort)document.querySelectorAll('.sort-pill-v:not(.gpill)')[i]?.classList.add('active');});
+}
 function setSort(key) {
+  _sortTouched=true;
   rankSort=key;
   document.querySelectorAll('.sort-pill-v:not(.gpill)').forEach(p=>p.classList.remove('active'));
   ['wins','points','winpct','ptpct'].forEach((k,i)=>{if(k===key)document.querySelectorAll('.sort-pill-v:not(.gpill)')[i]?.classList.add('active');});
@@ -642,16 +666,17 @@ function renderRankings(s) {
     ?`<div class="empty-v"><div class="icon">🏆</div>No ${rankGender==='m'?'men':'women'} have played yet.</div>`
     :'<div class="empty-v"><div class="icon">🏆</div>No games played yet.</div>';return;}
   const withStats=base.map(p=>{const tot=p.points+p.pointsAgainst;return{...p,winPct:p.gamesPlayed>0?Math.round(p.wins/p.gamesPlayed*100):0,ptPct:tot>0?Math.round(p.points/tot*100):0,scoreDiff:p.points-p.pointsAgainst};});
-  const sorted=[...withStats].sort((a,b)=>{
-    if(rankSort==='wins') return b.wins!==a.wins?b.wins-a.wins:b.scoreDiff-a.scoreDiff;
-    if(rankSort==='points') return b.points!==a.points?b.points-a.points:b.scoreDiff-a.scoreDiff;
-    if(rankSort==='winpct') return b.winPct!==a.winPct?b.winPct-a.winPct:b.scoreDiff-a.scoreDiff;
-    if(rankSort==='ptpct') return b.ptPct!==a.ptPct?b.ptPct-a.ptPct:b.scoreDiff-a.scoreDiff;
-    return 0;
-  });
+  // Table follows this phone's sort; medals follow the organizer's Rank by and skip
+  // players kept off the podium (they keep their real place).
+  const R=window.PDRecap, all=s.players||[];
+  const byMetric=(list,m)=>R&&R.rankList?R.rankList(list,m):list;
+  const sorted=byMetric(withStats, rankSort);
+  const medals=R&&R.medalMap?R.medalMap(byMetric(withStats, viewMetric(s)), all):{};
+  const offPod=p=>R&&R.podiumEligible?!R.podiumEligible(p, all):false;
+  const MED=['🥇','🥈','🥉'];
   const col2=rankSort==='wins'?'Wins':rankSort==='points'?'Points':rankSort==='winpct'?'Win%':'Pt%';
   const col2Val=p=>rankSort==='wins'?p.wins:rankSort==='points'?p.points:rankSort==='winpct'?`${p.winPct}%`:`${p.ptPct}%`;
-  el.innerHTML=`<table class="rank-view-table"><thead><tr><th>#</th><th>Player</th><th>${col2}</th><th>GP</th><th>Diff</th></tr></thead><tbody>${sorted.map((p,i)=>{const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':'';const diff=p.scoreDiff;const dc=diff>0?'pos':diff<0?'neg':'zero';const ds=diff>0?`+${diff}`:diff===0?'±0':`${diff}`;return`<tr class="rank-${i+1}"><td><span class="rank-medal">${medal||i+1}</span></td><td><span class="player-tag-view"><span class="mini-av" style="background:${avatarColor(p.name)}">${initials(p.name)}</span>${escapeHtml(p.name)}</span></td><td><strong>${col2Val(p)}</strong></td><td style="color:var(--muted)">${p.gamesPlayed}</td><td><span class="score-diff-v ${dc}">${ds}</span></td></tr>`;}).join('')}</tbody></table>`;
+  el.innerHTML=`<table class="rank-view-table"><thead><tr><th>#</th><th>Player</th><th>${col2}</th><th>GP</th><th>Diff</th></tr></thead><tbody>${sorted.map((p,i)=>{const mk=p.id!=null?p.id:p.name;const mi=medals.hasOwnProperty(mk)?medals[mk]:-1;const medal=mi>=0?MED[mi]:'';const diff=p.scoreDiff;const dc=diff>0?'pos':diff<0?'neg':'zero';const ds=diff>0?`+${diff}`:diff===0?'±0':`${diff}`;const off=offPod(p)?' <span class="nopod-tag">no podium</span>':'';return`<tr class="${mi>=0?`rank-${mi+1}`:''}${off?' rank-off':''}"><td><span class="rank-medal">${medal||i+1}</span></td><td><span class="player-tag-view"><span class="mini-av" style="background:${avatarColor(p.name)}">${initials(p.name)}</span>${escapeHtml(p.name)}${off}</span></td><td><strong>${col2Val(p)}</strong></td><td style="color:var(--muted)">${p.gamesPlayed}</td><td><span class="score-diff-v ${dc}">${ds}</span></td></tr>`;}).join('')}</tbody></table>`;
 }
 
 // Read-only mirror of app.html's Game History (newest first).

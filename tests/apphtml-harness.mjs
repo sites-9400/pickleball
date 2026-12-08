@@ -10,7 +10,7 @@ import * as C from '../cohost.js';
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..', 'app.html');
 const COMMON = join(dirname(fileURLToPath(import.meta.url)), '..', 'common.js');
 
-export function loadApp() {
+export function loadApp(opts = {}) {
   const html = readFileSync(APP, 'utf8');
   const start = html.indexOf('<script>\n// ===== STATE =====');
   if (start < 0) throw new Error('classic script block not found in app.html');
@@ -83,6 +83,12 @@ export function loadApp() {
   });
   // common.js loads as a classic script before the page script, same as the page
   vm.runInContext(readFileSync(COMMON, 'utf8'), ctx);
+  // opts.recap: load recap.js too (shared ranking/time helpers), same order as the page.
+  // It sets window.PDRecap; the bare name is aliased the way a browser global would be.
+  if (opts.recap) {
+    vm.runInContext(readFileSync(join(dirname(COMMON), 'recap.js'), 'utf8'), ctx);
+    vm.runInContext('var PDRecap = window.PDRecap;', ctx);
+  }
   vm.runInContext(code, ctx);
   vm.runInContext('showToast = () => {};', ctx);
   const run = js => vm.runInContext(js, ctx);

@@ -19,23 +19,116 @@
   var MO = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY',
             'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 
+  // Recap dates and times are always Philippine time (UTC+8, no daylight saving),
+  // whatever timezone the device is set to. An organizer's laptop on EST showed
+  // the wrong hours before. phDate shifts the instant so its UTC fields read as Manila.
+  var PH_OFFSET = 8 * 3600000;
+  function phDate(ts) { return new Date(ts + PH_OFFSET); }
+
   function fmtDate(ts) {
     if (!ts) return '';
-    var d = new Date(ts);
-    return WD[d.getDay()] + ' · ' + MO[d.getMonth()] + ' ' + d.getDate();
+    var d = phDate(ts);
+    return WD[d.getUTCDay()] + ' · ' + MO[d.getUTCMonth()] + ' ' + d.getUTCDate();
   }
 
-  function hm(d) { // -> {h12, mer, min}
-    var h = d.getHours(), mer = h < 12 ? 'AM' : 'PM', h12 = h % 12; if (h12 === 0) h12 = 12;
-    return { h12: h12, mer: mer, min: d.getMinutes() };
+  function hm(d) { // d = phDate(ts) -> {h12, mer, min}
+    var h = d.getUTCHours(), mer = h < 12 ? 'AM' : 'PM', h12 = h % 12; if (h12 === 0) h12 = 12;
+    return { h12: h12, mer: mer, min: d.getUTCMinutes() };
+  }
+
+  // 'HH:MM' (24h, Manila) for <input type="time">, and back: the Manila clock time
+  // on the Manila calendar day of refTs. Returns ms or null.
+  function phHHMM(ts) {
+    if (!ts) return '';
+    var d = phDate(ts), h = d.getUTCHours(), m = d.getUTCMinutes();
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+  }
+  function phTimeOn(refTs, hhmm) {
+    var mt = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || ''));
+    if (!refTs || !mt) return null;
+    var h = +mt[1], mi = +mt[2];
+    if (h > 23 || mi > 59) return null;
+    var d = phDate(refTs);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), h, mi) - PH_OFFSET;
+  }
+
+  // ---- ranking (shared by app.html, view.html and the recap) -------------
+  // The organizer's "Rank by" choice decides the medals; ties go to point difference.
+  var METRICS = { wins: 'WINS', points: 'POINTS', winpct: 'WIN %', ptpct: 'POINT %' };
+  function normMetric(m) { return Object.prototype.hasOwnProperty.call(METRICS, m) ? m : 'wins'; }
+  function statsOf(p) {
+    var gp = p.gamesPlayed || 0, w = p.wins || 0, pf = p.points || 0, pa = p.pointsAgainst || 0, tot = pf + pa;
+    return { gp: gp, wins: w, points: pf, diff: pf - pa,
+      winPct: gp > 0 ? Math.round(w / gp * 100) : 0, ptPct: tot > 0 ? Math.round(pf / tot * 100) : 0 };
+  }
+  function metricVal(p, m) {
+    var s = statsOf(p);
+    return m === 'points' ? s.points : m === 'winpct' ? s.winPct : m === 'ptpct' ? s.ptPct : s.wins;
+  }
+  function metricText(p, m) {
+    var v = metricVal(p, m);
+    return (m === 'winpct' || m === 'ptpct') ? v + '%' : '' + v;
+  }
+  // Sorted copy: metric desc, then point difference desc, then name.
+  function rankList(list, metric) {
+    var m = normMetric(metric);
+    return (list || []).slice().sort(function (a, b) {
+      var va = metricVal(a, m), vb = metricVal(b, m);
+      if (vb !== va) return vb - va;
+      var da = statsOf(a).diff, db = statsOf(b).diff;
+      if (db !== da) return db - da;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }
+  // Podium eligibility. p.podium: true = on, false = off, unset = the default,
+  // which is OFF for a locked-in pair (mutual partnerId) and ON for everyone else.
+  function isLockedIn(p, all) {
+    if (!p || p.partnerId == null) return false;
+    for (var i = 0; i < (all || []).length; i++) {
+      var q = all[i];
+      if (q && q.id === p.partnerId) return q.partnerId === p.id;
+    }
+    return false;
+  }
+  function podiumEligible(p, all) {
+    if (!p) return false;
+    if (p.podium === true) return true;
+    if (p.podium === false) return false;
+    return !isLockedIn(p, all);
+  }
+  // Medal index (0,1,2) per player id for an already-ranked list: the first three
+  // ELIGIBLE players. Everyone keeps their real position in the list.
+  function medalMap(ranked, all) {
+    var out = {}, n = 0;
+    for (var i = 0; i < ranked.length && n < 3; i++) {
+      if (podiumEligible(ranked[i], all || ranked)) out[ranked[i].id != null ? ranked[i].id : ranked[i].name] = n++;
+    }
+    return out;
+  }
+
+  // The session's start, end and length as the recap shows them. Prefers actual
+  // play (see playTime); the organizer's edited start/end (recapStart/recapEnd)
+  // win over both, and the length follows the edited times.
+  function sessionSpan(state, now) {
+    state = state || {};
+    var start = state.sessionStartTime || null, end = state.sessionEndTime || null;
+    var ms = start ? Math.max(0, (end || now || start) - start - (state.sessionPausedMs || 0)) : 0;
+    var play = playTime(state.gameHistory);
+    if (play) { start = play.start; end = play.end; ms = play.ms; }
+    var es = typeof state.recapStart === 'number' && isFinite(state.recapStart) ? state.recapStart : null;
+    var ee = typeof state.recapEnd === 'number' && isFinite(state.recapEnd) ? state.recapEnd : null;
+    if (es !== null) start = es;
+    if (ee !== null) end = ee;
+    if ((es !== null || ee !== null) && start && end) ms = Math.max(0, end - start);
+    return { start: start, end: end, ms: ms, edited: es !== null || ee !== null };
   }
   function pcs(p) { return p.min ? p.h12 + ':' + (p.min < 10 ? '0' : '') + p.min : '' + p.h12; }
 
   function fmtTimeRange(start, end) {
     if (!start) return '';
-    var a = hm(new Date(start));
+    var a = hm(phDate(start));
     if (!end) return pcs(a) + ' ' + a.mer;
-    var b = hm(new Date(end));
+    var b = hm(phDate(end));
     if (a.mer === b.mer) return pcs(a) + '–' + pcs(b) + ' ' + b.mer; // e.g. 4–9 PM
     return pcs(a) + ' ' + a.mer + '–' + pcs(b) + ' ' + b.mer;         // e.g. 10 AM–1 PM
   }
@@ -115,50 +208,60 @@
 
   function buildRecapData(state, opts) {
     state = state || {}; opts = opts || {};
-    var roster = (state.players || [])
-      .map(function (p) {
+    var all = state.players || [];
+    var metric = normMetric(state.rankBy);
+    var played = all.filter(function (p) { return p && (p.gamesPlayed || 0) > 0; });
+
+    // One board: rank by the organizer's metric, medals to the first three eligible
+    // players. Ineligible players keep their real place in the list.
+    function board(list) {
+      var ranked = rankList(list, metric), medals = medalMap(ranked, all);
+      var rows = ranked.map(function (p, i) {
+        var key = p.id != null ? p.id : p.name;
         return {
           name: p.name,
           gender: p.gender === 'm' || p.gender === 'f' ? p.gender : null,
           gamesPlayed: p.gamesPlayed || 0,
           wins: p.wins || 0,
           losses: p.losses || 0,
-          diff: (p.points || 0) - (p.pointsAgainst || 0)
+          diff: (p.points || 0) - (p.pointsAgainst || 0),
+          value: metricText(p, metric),
+          rank: i + 1,
+          medal: medals.hasOwnProperty(key) ? medals[key] : -1,
+          eligible: podiumEligible(p, all)
         };
-      })
-      .filter(function (p) { return p.gamesPlayed > 0; });
-
-    // Same ranking the live standings use: wins desc, then score-diff desc, then name.
-    roster.sort(function (a, b) {
-      if (b.wins !== a.wins) return b.wins - a.wins;
-      if (b.diff !== a.diff) return b.diff - a.diff;
-      return String(a.name).localeCompare(String(b.name));
-    });
+      });
+      var podium = [];
+      rows.forEach(function (r) { if (r.medal >= 0) podium[r.medal] = r; });
+      return { rows: rows, podium: podium, notEligible: rows.filter(function (r) { return !r.eligible; }).length };
+    }
+    var main = board(played);
+    var roster = main.rows;
 
     // Hybrid nights (Men's / Women's / Mixed courts; same rule as app.html hybridOn):
     // a podium + top 5 per gender. Untagged players stay on the full standings only.
     var mmode = (state.mode && state.mode.matchmaking) || 'waittime';
     var hybridNight = state.hybrid === true && (mmode === 'random' || mmode === 'balanced' || mmode === 'waittime');
-    var men = roster.filter(function (p) { return p.gender === 'm'; });
-    var women = roster.filter(function (p) { return p.gender === 'f'; });
-    var genderSplit = hybridNight && (men.length || women.length)
-      ? { men: men.slice(0, 5), women: women.slice(0, 5), menTotal: men.length, womenTotal: women.length }
+    var menB = board(played.filter(function (p) { return p.gender === 'm'; }));
+    var womenB = board(played.filter(function (p) { return p.gender === 'f'; }));
+    var genderSplit = hybridNight && (menB.rows.length || womenB.rows.length)
+      ? { men: menB.rows.slice(0, 5), women: womenB.rows.slice(0, 5), menTotal: menB.rows.length, womenTotal: womenB.rows.length,
+          menPodium: menB.podium, womenPodium: womenB.podium, menNotEligible: menB.notEligible, womenNotEligible: womenB.notEligible }
       : null;
 
-    var start = state.sessionStartTime || null;
-    var end = state.sessionEndTime || null;
-    var now = opts.now || null;
-    var durationMs = start ? Math.max(0, (end || now || start) - start - (state.sessionPausedMs || 0)) : 0;
     // Prefer actual play: first game start to last game end, minus idle gaps over an
     // hour. A session left open for weeks (or reopened next day) otherwise showed the
     // whole span ("1171 HOURS"). Falls back to session start/end without timestamps.
-    var play = playTime(state.gameHistory);
-    var playStart = start, playEnd = end;
-    if (play) { playStart = play.start; playEnd = play.end; durationMs = play.ms; }
+    // The organizer's edited start/end win over both (sessionSpan).
+    var span = sessionSpan(state, opts.now || null);
+    var playStart = span.start, playEnd = span.end, durationMs = span.ms;
     var hours = Math.max(0, Math.round(durationMs / 3600000));
     var underHour = durationMs > 0 && durationMs < 3600000;
-    var duration = underHour ? Math.max(1, Math.round(durationMs / 60000)) : hours;
-    var durationUnit = underHour ? 'MIN' : (hours === 1 ? 'HOUR' : 'HOURS');
+    // Edited times: nearest half hour, so 5:00–9:30 reads 4.5 HOURS, not 5.
+    // Otherwise whole hours, as before.
+    var halfHours = span.edited ? Math.round(durationMs / 1800000) / 2 : hours;
+    var duration = underHour ? Math.max(1, Math.round(durationMs / 60000)) : halfHours;
+    var durationUnit = underHour ? 'MIN' : (halfHours === 1 ? 'HOUR' : 'HOURS');
 
     return {
       brand: 'PADDLE DISTRICT',
@@ -172,7 +275,10 @@
       // Event photo: only a JPEG data URL (it goes straight into a CSS url()).
       photo: /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(state.recapPhoto || '') ? state.recapPhoto : null,
       frame: (function (f) { return f && [f.z, f.x, f.y].every(function (n) { return typeof n === 'number' && isFinite(n); }) ? [f.z, f.x, f.y].join(',') : ''; })(state.recapPhotoFrame),
-      podium: roster.slice(0, 3),
+      metric: metric,
+      metricLabel: METRICS[metric],
+      podium: main.podium,
+      notEligible: main.notEligible,
       top10: roster.slice(0, 10),
       genderSplit: genderSplit,
       totalPlayers: roster.length,
@@ -260,6 +366,8 @@
     '.pdr-row.medal .pdr-rk{font-size:1.1rem;}',
     '.pdr-rn{font-weight:700;font-size:1.02rem;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.pdr-rw{font-weight:900;color:var(--pdr-army);font-size:1.15rem;}',
+    '.pdr-row.pdr-off .pdr-rn,.pdr-row.pdr-off .pdr-rw{color:var(--pdr-muted);}',
+    '.pdr-note{margin-top:10px;text-align:center;font-size:.72rem;font-weight:700;color:var(--pdr-muted);letter-spacing:.02em;}',
     '.pdr-rm{font-size:.72rem;font-weight:700;color:var(--pdr-muted);letter-spacing:.03em;white-space:nowrap;}',
     // footer + actions
     '.pdr-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;padding:14px 20px 18px;color:var(--pdr-muted);}',
@@ -306,33 +414,41 @@
     return '<div class="pdr-sub">' + p.gamesPlayed + ' GP · <b>' + ds + '</b></div>';
   }
 
-  function podCard(p, i) {
+  function podCard(p, i, unit) {
     if (!p) return '<div></div>';
     return '<div class="pdr-pod' + (i === 0 ? ' champ' : '') + '">' +
       '<div class="pdr-medal">' + MEDALS[i] + '</div>' +
       '<div class="pdr-nm">' + esc(p.name) + '</div>' +
       '<div class="pdr-place">' + PLACES[i] + '</div>' +
-      '<div class="pdr-wins">' + p.wins + '<i>WINS</i></div>' +
+      '<div class="pdr-wins">' + esc(p.value != null ? p.value : p.wins) + '<i>' + esc(unit || 'WINS') + '</i></div>' +
       podStats(p) + '</div>';
   }
 
-  function topRow(p, i) {
+  // Row in a top list: medal holders show their medal, everyone else their real place.
+  function topRow(p) {
     var d = p.diff, ds = d > 0 ? '+' + d : d === 0 ? '±0' : '' + d;
-    var rk = i < 3 ? MEDALS[i] : (i + 1);
-    return '<div class="pdr-row' + (i < 3 ? ' medal' : '') + '">' +
-      '<span class="pdr-rk">' + rk + '</span>' +
+    var med = p.medal >= 0;
+    return '<div class="pdr-row' + (med ? ' medal' : '') + (p.eligible === false ? ' pdr-off' : '') + '">' +
+      '<span class="pdr-rk">' + (med ? MEDALS[p.medal] : p.rank) + '</span>' +
       '<span class="pdr-rn">' + esc(p.name) + '</span>' +
-      '<span class="pdr-rw">' + p.wins + '</span>' +
+      '<span class="pdr-rw">' + esc(p.value != null ? p.value : p.wins) + '</span>' +
       '<span class="pdr-rm">' + p.gamesPlayed + ' GP · ' + ds + '</span></div>';
   }
 
+  function notEligibleNote(n) {
+    return n > 0 ? '<div class="pdr-note">' + n + (n === 1 ? ' player is' : ' players are') + ' not eligible for the podium</div>' : '';
+  }
+
   // One gender's podium + top 5 (hybrid nights). Empty board -> nothing.
-  function genderBoard(label, list, total) {
+  function genderBoard(label, list, total, podium, notElig, by) {
     if (!list.length) return '';
-    var more = total > 5 ? ('scan for all ' + total) : 'ranked by wins';
+    var unit = by.replace(/^ranked by /, '').toUpperCase();
+    var more = total > 5 ? ('scan for all ' + total) : by;
+    podium = podium || [];
     return '<div class="pdr-col">' +
-      '<div class="pdr-sec pdr-c"><h3>' + label + ' Podium</h3><span>ranked by wins</span></div>' +
-      '<div class="pdr-podium">' + podCard(list[1], 1) + podCard(list[0], 0) + podCard(list[2], 2) + '</div>' +
+      '<div class="pdr-sec pdr-c"><h3>' + label + ' Podium</h3><span>' + esc(by) + '</span></div>' +
+      '<div class="pdr-podium">' + podCard(podium[1], 1, unit) + podCard(podium[0], 0, unit) + podCard(podium[2], 2, unit) + '</div>' +
+      notEligibleNote(notElig) +
       '<div class="pdr-sec" style="margin-top:18px"><h3>' + label + ' Top ' + list.length + '</h3><span>' + esc(more) + '</span></div>' +
       '<div class="pdr-top">' + list.map(topRow).join('') + '</div></div>';
   }
@@ -341,14 +457,15 @@
     opts = opts || {};
     injectCSS();
     var r = buildRecapData(state, opts);
-    if (!r.podium.length) {
+    if (!r.totalPlayers) {
       container.innerHTML = '<div class="pdr"><div class="pdr-empty">🏆<br>The recap appears once games have been played.</div></div>';
       return r;
     }
     // Each part stays on one line; the line can only wrap at the separators.
     var meta = [r.timeLabel, r.dateLabel, r.courtLabel].filter(Boolean)
       .map(function (m) { return '<span class="pdr-mp">' + esc(m) + '</span>'; }).join('  ·  ');
-    var showAll = r.totalPlayers > 10 ? ('scan for all ' + r.totalPlayers + ' players') : 'ranked by wins';
+    var by = 'ranked by ' + r.metricLabel.toLowerCase();
+    var showAll = r.totalPlayers > 10 ? ('scan for all ' + r.totalPlayers + ' players') : by;
     var gs = r.genderSplit, split = !!(gs && gs.men.length && gs.women.length);
 
     var html = '' +
@@ -369,11 +486,11 @@
         '</div>' +
         '<div class="pdr-body">' +
           (gs
-            ? '<div class="pdr-cols">' + genderBoard("Men's", gs.men, gs.menTotal) + genderBoard("Women's", gs.women, gs.womenTotal) + '</div>'
-            : '<div class="pdr-sec"><h3>Podium</h3><span>ranked by wins</span></div>' +
+            ? '<div class="pdr-cols">' + genderBoard("Men's", gs.men, gs.menTotal, gs.menPodium, gs.menNotEligible, by) + genderBoard("Women's", gs.women, gs.womenTotal, gs.womenPodium, gs.womenNotEligible, by) + '</div>'
+            : '<div class="pdr-sec"><h3>Podium</h3><span>' + esc(by) + '</span></div>' +
               '<div class="pdr-podium">' +
-                podCard(r.podium[1], 1) + podCard(r.podium[0], 0) + podCard(r.podium[2], 2) +
-              '</div>' +
+                podCard(r.podium[1], 1, r.metricLabel) + podCard(r.podium[0], 0, r.metricLabel) + podCard(r.podium[2], 2, r.metricLabel) +
+              '</div>' + notEligibleNote(r.notEligible) +
               '<div class="pdr-sec" style="margin-top:22px"><h3>Top ' + Math.min(10, r.top10.length) + '</h3><span>' + esc(showAll) + '</span></div>' +
               '<div class="pdr-top">' + r.top10.map(topRow).join('') + '</div>') +
         '</div>' +
@@ -612,7 +729,10 @@
     });
   }
 
-  var api = { buildRecapData: buildRecapData, playTime: playTime, render: render, photoLayout: photoLayout, frameHero: frameHero, saveImage: saveImage, pickSaveStrategy: pickSaveStrategy, detectEnv: detectEnv };
+  var api = { buildRecapData: buildRecapData, playTime: playTime, sessionSpan: sessionSpan,
+    rankList: rankList, medalMap: medalMap, podiumEligible: podiumEligible, isLockedIn: isLockedIn,
+    normMetric: normMetric, metricText: metricText, METRICS: METRICS,
+    fmtTimeRange: fmtTimeRange, fmtDate: fmtDate, phHHMM: phHHMM, phTimeOn: phTimeOn, render: render, photoLayout: photoLayout, frameHero: frameHero, saveImage: saveImage, pickSaveStrategy: pickSaveStrategy, detectEnv: detectEnv };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PDRecap = api;
   else if (typeof globalThis !== 'undefined') globalThis.PDRecap = api; // Node ESM test hook
